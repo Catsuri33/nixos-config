@@ -24,6 +24,53 @@
   # cost.
   environment.memoryAllocator.provider = lib.mkDefault "graphene-hardened";
 
+  # Nix links mimalloc since 2.35, and with hardened_malloc preloaded on
+  # top it aborts with "fatal allocator error: invalid free" on every
+  # tarball fetch (the 2026-11-25 auto-upgrade died on it fetching
+  # nixpkgs). Confirmed live: the same binary fetches fine with the preload
+  # shadowed, and 2.34 (no mimalloc) is unaffected. So Nix runs without the
+  # preload, mimalloc serving its allocations instead: every command goes
+  # through a wrapper that shadows /etc/ld-nix.so.preload with an empty file
+  # in a private mount namespace, like unhardenBin in home/home.nix. Being
+  # nix.package, it is also the Nix that nixos-rebuild re-execs with. The
+  # daemon is started from the package's own unit, which calls the real
+  # binary, so it gets the same shadowing from systemd instead.
+  nix.package = let
+    inner = pkgs.nix;
+    wrapper = pkgs.writeShellScript "nix-unhardened" ''
+      bin=${inner}/bin/''${0##*/}
+      preload=$(${pkgs.coreutils}/bin/readlink -f /etc/ld-nix.so.preload 2>/dev/null)
+      if [ -z "$preload" ] || [ ! -e "$preload" ]; then
+        exec "$bin" "$@"
+      elif [ "$(${pkgs.coreutils}/bin/id -u)" = 0 ]; then
+        exec ${pkgs.bubblewrap}/bin/bwrap --dev-bind / / \
+          --ro-bind /dev/null "$preload" -- "$bin" "$@"
+      else
+        # Unprivileged, bwrap goes through a user namespace that maps root
+        # to nobody, so ssh rejects the root-owned files /etc/ssh/ssh_config
+        # includes: git+ssh fetches read only the user config.
+        exec ${pkgs.bubblewrap}/bin/bwrap --dev-bind / / \
+          --ro-bind /dev/null "$preload" \
+          --setenv GIT_SSH_COMMAND "''${GIT_SSH_COMMAND:-ssh -F $HOME/.ssh/config}" \
+          -- "$bin" "$@"
+      fi
+    '';
+  in pkgs.symlinkJoin {
+    pname = "nix";
+    inherit (inner) version;
+    paths = [ inner ];
+    postBuild = ''
+      for f in $out/bin/*; do
+        [ "''${f##*/}" = nix-daemon ] && continue
+        rm "$f"
+        ln -s ${wrapper} "$f"
+      done
+    '';
+  };
+  systemd.services.nix-daemon.serviceConfig.BindReadOnlyPaths =
+    lib.mkIf (config.environment.memoryAllocator.provider != "libc")
+      [ "/dev/null:${config.environment.etc."ld-nix.so.preload".source}" ];
+
   security.protectKernelImage = true;
   security.sudo.execWheelOnly = true;
   systemd.coredump.enable = false;
