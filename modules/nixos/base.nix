@@ -524,6 +524,8 @@
     pnpm
     opentofu
     buildah
+    # Incus CLI only (remote servers), no daemon: virtualisation.incus stays off.
+    incus.client
 
     # Rust (gcc provides the linker cargo/rustc need at build time)
     cargo
