@@ -319,6 +319,50 @@
   # ("command not found") and the loop spun without pause, hammering
   # resolved over D-Bus.
   networking.networkmanager.dispatcherScripts = [
+    # Per-network host names. /etc/hosts is global, so a LAN name would
+    # also point at its 192.168.x.y address on any other network sharing
+    # that (very common) subnet. Instead, resolved's runtime static records
+    # (/run/systemd/resolve/static.d/*.rr, see systemd.rr(5)) are rewritten
+    # on every NetworkManager event to only hold the names belonging to the
+    # connections currently active (Wi-Fi, WireGuard, anything NM manages).
+    #
+    # The mapping lives in /etc/net-hosts, kept out of this public repo:
+    # home SSIDs can be geolocated through wardriving databases. One entry
+    # per line, "<NM connection name> <host name> <IPv4>" (the connection
+    # name may contain spaces, even '#'), lines starting with '#' are
+    # comments. Read at each event, so editing it needs no rebuild, only a
+    # reconnect.
+    {
+      type = "basic";
+      source = pkgs.writeShellScript "net-hosts" ''
+        map=/etc/net-hosts
+        dir=/run/systemd/resolve/static.d
+        ${pkgs.coreutils}/bin/mkdir -p "$dir"
+        before=$(${pkgs.coreutils}/bin/cat "$dir"/net-hosts-*.rr 2>/dev/null)
+        ${pkgs.coreutils}/bin/rm -f "$dir"/net-hosts-*.rr
+        if [ -r "$map" ]; then
+          active=$(${pkgs.networkmanager}/bin/nmcli -g NAME connection show --active)
+          while read -r line; do
+            case "$line" in \#*|""|[[:space:]]\#*) continue ;; esac
+            line=$(printf '%s' "$line" | ${pkgs.gnused}/bin/sed 's/[[:space:]]*$//')
+            [ -n "$line" ] || continue
+            ip=''${line##* }; rest=''${line% *}
+            name=''${rest##* }; conn=''${rest% *}
+            conn=$(printf '%s' "$conn" | ${pkgs.gnused}/bin/sed 's/[[:space:]]*$//')
+            case "$name" in ""|*[!a-zA-Z0-9.-]*) continue ;; esac
+            case "$ip" in ""|*[!0-9.]*) continue ;; esac
+            if printf '%s\n' "$active" | ${pkgs.gnugrep}/bin/grep -qxF -- "$conn"; then
+              printf '{"key":{"type":1,"name":"%s"},"address":"%s"}' "$name" "$ip" \
+                > "$dir/net-hosts-$name.rr"
+            fi
+          done < "$map"
+        fi
+        after=$(${pkgs.coreutils}/bin/cat "$dir"/net-hosts-*.rr 2>/dev/null)
+        if [ "$before" != "$after" ]; then
+          ${pkgs.systemd}/bin/systemctl reload systemd-resolved.service
+        fi
+      '';
+    }
     {
       type = "basic";
       source = pkgs.writeShellScript "protonvpn-resolved-restart" ''
