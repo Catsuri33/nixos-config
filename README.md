@@ -168,9 +168,10 @@ daily (`flatpak-apps` user timer).
   `"graphene-hardened-light"` on `laptop-gaming`/`desktop-gaming` (the full
   variant has a real perf cost not worth paying for gaming). LibreWolf and
   VS Code run without it (allocator clash, see `home/home.nix`).
-- `services.resolved` with DNS-over-TLS to **Mullvad DNS**
-  (`base.dns.mullvad.net`: no logging, blocks ads/trackers/malware;
-  replaces Quad9, which is leaving France). `Domains = "~."` sends every
+- `services.resolved` with DNS-over-TLS to **FDN**
+  (`ns0.fdn.fr`: French non-profit, unfiltered; replaces Quad9 and
+  Mullvad DNS, both gone from France), falling back on DNS4EU
+  (`noads.joindns4.eu`, EU-run, blocks ads/trackers/malware). `Domains = "~."` sends every
   lookup there, so the resolver pushed by each network's DHCP no longer
   receives a plaintext copy. LLMNR and mDNS are off (spoofable multicast
   name resolution). Caveat: a network that blocks outbound DNS to anything

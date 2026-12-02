@@ -249,10 +249,14 @@
     ];
   };
 
-  # DNS-over-TLS to Mullvad's "base" resolver (no logging, Swedish
-  # jurisdiction, blocks ads/trackers/malware — the same role Quad9 used to
-  # fill here, Quad9 being on its way out in France). Unfiltered variant:
-  # 194.242.2.2#dns.mullvad.net. IPv4 only: ProtonVPN's IPv6
+  # DNS-over-TLS to FDN (French Data Network, a French non-profit ISP;
+  # unfiltered resolver, validates DNSSEC) — the role Quad9 then Mullvad
+  # used to fill here, both gone from France. Fallback on DNS4EU's "noads"
+  # resolver (EU-funded, EU jurisdiction and GDPR, blocks
+  # ads/trackers/malware), so an outage of one operator doesn't take DNS
+  # down. Mullvad also answered SERVFAIL to some DS
+  # lookups (l.google.com), which made resolved's DNSSEC check reject
+  # Google names like accounts.google.fr. IPv4 only: ProtonVPN's IPv6
   # leak-protection blackholes all IPv6 while connected (its own dummy
   # "leak" interface, by design), so an IPv6 DNS server here would silently
   # time out instead of failing over, making resolution randomly hang
@@ -262,7 +266,7 @@
   # eduroam/wired campus links firewall off port 853 entirely, and a strict
   # requirement leaves no plaintext fallback, so DNS fails completely on
   # those networks. Opportunistic still encrypts whenever the server
-  # supports it and only drops to plaintext (still to Mullvad) when TLS is
+  # supports it and only drops to plaintext (still to FDN) when TLS is
   # unreachable.
   #
   # Domains = "~." makes this global server the route for every lookup.
@@ -274,8 +278,8 @@
   services.resolved = {
     enable = true;
     settings.Resolve = {
-      DNS = "194.242.2.4#base.dns.mullvad.net";
-      FallbackDNS = "194.242.2.2#dns.mullvad.net";
+      DNS = "80.67.169.12#ns0.fdn.fr";
+      FallbackDNS = "86.54.11.13#noads.joindns4.eu";
       Domains = "~.";
       DNSOverTLS = "opportunistic";
       DNSSEC = "allow-downgrade";
@@ -284,7 +288,7 @@
     };
   };
 
-  # DNS-over-TLS keeps a persistent TCP/TLS session open to Mullvad. When
+  # DNS-over-TLS keeps a persistent TCP/TLS session open to FDN. When
   # ProtonVPN's killswitch rewrites the routing tables on connect/disconnect,
   # that existing session keeps trying to use the now-stale route instead of
   # failing fast, so lookups hang until resolved eventually gives up and
@@ -298,9 +302,9 @@
   # fallback. Proton's resolver doesn't speak DNS-over-TLS, so even with
   # DNSOverTLS opportunistic above, queries routed through that scope would
   # silently fall back to plaintext DNS against Proton's own resolver
-  # instead of Mullvad — leaking every lookup to Proton rather than just
+  # instead of FDN — leaking every lookup to Proton rather than just
   # dropping encryption on an unsupported server. Clearing proton0's own
-  # DNS/domain once it's up forces all resolution through the global Mullvad
+  # DNS/domain once it's up forces all resolution through the global FDN
   # DoT server instead. NetworkManager keeps re-pushing proton0's own
   # DNS/domain config for as long as the connection is active, not just
   # once at startup — confirmed in practice: even a 10-second retry loop
@@ -336,7 +340,7 @@
 
   # Same stale-DoT problem after suspend, but the restart above never fires:
   # NetworkManager keeps proton0/wg1/Wi-Fi "activated" across the sleep, so
-  # no up/down events. Meanwhile resolved probes Mullvad on wake before
+  # no up/down events. Meanwhile resolved probes FDN on wake before
   # Wi-Fi has reassociated, degrades TLS -> UDP -> TCP, and DNS stays dead
   # until a VPN reconnect restarts it (confirmed in the journal: the tunnel
   # itself came back fine). Restart resolved once the link is back, retrying
@@ -563,12 +567,12 @@
 
   # Rootless containers can't reach resolved's 127.0.0.53 stub (rootlesskit
   # runs with --disable-host-loopback), so Docker falls back to the upstream
-  # servers in /run/systemd/resolve/resolv.conf, i.e. Mullvad, and queries
-  # them in plain DNS on port 53, which Mullvad refuses (it only serves
-  # DoT/DoH): every lookup in a container or a build fails with REFUSED.
+  # servers in /run/systemd/resolve/resolv.conf, i.e. FDN, and queries
+  # them in plain DNS on port 53, unencrypted (Mullvad, used before,
+  # refused that outright, so every lookup failed with REFUSED).
   # Instead, resolved also listens on an address outside 127.0.0.0/8, which
   # slirp4netns does let containers reach, so their lookups go through the
-  # same Mullvad DoT path as the host's. 192.0.2.0/24 is TEST-NET-1, never
+  # same DoT path as the host's. 192.0.2.0/24 is TEST-NET-1, never
   # routed, so it can't collide with a real network. It sits on lo, which
   # NetworkManager leaves alone and the firewall trusts. Added by a unit of
   # its own: networking.interfaces.lo generates network-addresses-lo, but
@@ -615,7 +619,7 @@
   };
 
   # The timer is Persistent, so a missed run fires right at boot — often on
-  # a network that blocks DNS to Mullvad until ProtonVPN is up, which made
+  # a network that blocks DNS to FDN until ProtonVPN is up, which made
   # the fetch fail within two minutes. Wait (up to 15 min) for a working
   # lookup before starting.
   systemd.services.nixos-upgrade.preStart = ''
