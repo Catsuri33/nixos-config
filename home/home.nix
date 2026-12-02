@@ -114,6 +114,23 @@
     # with the preload shadowed.
     signalUnhardened = unhardenBin pkgs.signal-desktop "signal-desktop";
 
+    # ProtonVPN (plain GTK4, no libadwaita) draws a fully transparent window
+    # under WhiteSur, the GTK theme set by theme.nix: its own dark CSS stops
+    # painting the background, so whatever is behind shows through the
+    # text. Even WhiteSur's "solid" variants do it. Confirmed live: the same
+    # build is opaque with GTK_THEME=Adwaita:dark. The app forces its dark
+    # scheme anyway, so Adwaita dark matches its intended look. The
+    # .desktop entry calls protonvpn-app by name, so the launcher goes
+    # through the wrapper too.
+    protonVpn = pkgs.symlinkJoin {
+      name = "${pkgs.proton-vpn.name}-adwaita";
+      paths = [ pkgs.proton-vpn ];
+      nativeBuildInputs = [ pkgs.makeWrapper ];
+      postBuild = ''
+        wrapProgram $out/bin/protonvpn-app --set GTK_THEME Adwaita:dark
+      '';
+    };
+
     # Ad-hoc version for programs outside this config, e.g.
     # `nix shell nixpkgs#chromium -c unhardened chromium` (Chromium's
     # PartitionAlloc hits the same abort). Runs any command with the
@@ -196,7 +213,7 @@
 
       # Proton suite
       protonmail-desktop
-      proton-vpn
+      protonVpn
       proton-authenticator
 
       # Application launcher
@@ -630,7 +647,7 @@
           PartOf = [ "graphical-session.target" ];
         };
         Service = {
-          ExecStart = "${pkgs.proton-vpn}/bin/protonvpn-app";
+          ExecStart = "${protonVpn}/bin/protonvpn-app";
           Restart = "on-failure";
           RestartSec = "5";
         };
