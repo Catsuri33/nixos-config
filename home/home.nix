@@ -226,6 +226,11 @@
       gnupg
       pinentry-curses
 
+      # Post-quantum file encryption: `age-keygen -pq` makes hybrid
+      # ML-KEM-768 + X25519 keys. GnuPG only gets PQC from 2.5, which
+      # nixpkgs doesn't package yet (2.4 only).
+      age
+
       # Monitoring
       btop
 
