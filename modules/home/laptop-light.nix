@@ -1,50 +1,11 @@
 { pkgs, lib, ... }:
 {
-  # Root cause (full investigation in git history — see prior revisions of
-  # this file for the coredump/ldd/objdump trail): Firefox/LibreWolf's
-  # startup graphics probing loads Mesa's EGL vendor regardless of accel
-  # prefs, and initializing LLVM's JIT somewhere in that path crashes here
-  # ("LLVM ERROR: out of memory" / SIGSEGV). Same failure family as the
-  # Nvidia hybrid-laptop bug (modules/home/nvidia.nix) — but there's no
-  # second GPU vendor to hide behind on this Intel-only machine, and a
-  # custom Mesa build without llvmpipe/Lavapipe/Rusticl still didn't avoid
-  # it: GBM (mesa-libgbm, used for Wayland hardware buffer allocation) has
-  # its DRI driver search path (`gbm-backends-path`) baked in at Mesa's own
-  # *build* time to nixpkgs' system-wide /run/opengl-driver, which no
-  # per-app env var (LIBGL_DRIVERS_PATH, __EGL_VENDOR_LIBRARY_FILENAMES)
-  # can redirect — confirmed via coredump that libgallium.so kept loading
-  # from the system's full default Mesa no matter what this wrapper set.
-  # Actually fixing that would mean replacing hardware.graphics.package for
-  # the whole system (Hyprland, virt-manager, everything), not just
-  # LibreWolf — decided against that scope for this bug.
-  #
-  # Fix: skip Mesa's EGL vendor entirely (point GLVND at a vendor file that
-  # doesn't exist) so LibreWolf never reaches the code path that crashes,
-  # falling back to Firefox's own bundled software rasterizer (SWGL) —
-  # confirmed this starts reliably. Trade-off: no WebGL/hardware-accelerated
-  # compositing/video decode in the browser, CPU rendering only. Scoped to
-  # this package only, not /run/opengl-driver, so nothing else on the
-  # system is affected.
-  #
-  # MOZ_WEBRENDER=0: separate bug — images/video rendering as horizontal
-  # stripes of corrupted pixels. SWGL (the software fallback above) still
-  # runs WebRender's tiling/texture-atlas code, which has a known corruption
-  # bug independent of GPU vs. software rendering. Disabling WebRender
-  # falls back to Firefox's older Basic compositor instead, which avoids
-  # that code path entirely. Same fix applied on the Nvidia hosts
-  # (modules/home/nvidia.nix), where the same stripe bug was seen.
-  custom.librewolfPackage = pkgs.symlinkJoin {
-    name = "librewolf-no-egl";
-    paths = [ pkgs.librewolf ];
-    buildInputs = [ pkgs.makeWrapper ];
-    postBuild = ''
-      wrapProgram $out/bin/librewolf \
-        --set __EGL_VENDOR_LIBRARY_FILENAMES /no-such-egl-vendor.json \
-        --set VK_DRIVER_FILES /no-such-vulkan-icd.json \
-        --set VK_ICD_FILENAMES /no-such-vulkan-icd.json \
-        --set MOZ_WEBRENDER 0
-    '';
-  };
+  # LibreWolf runs unwrapped here (default custom.librewolfPackage). It used
+  # to hide Mesa's EGL/Vulkan vendors (startup crash in LLVM's JIT) and set
+  # MOZ_WEBRENDER=0 (striped-pixel corruption) — see git history. Re-tested
+  # 2026-12-05 with LibreWolf 160.0.1 and the 2026-11-21 nixpkgs Mesa: no
+  # crash, and the EGL workaround was blocking VA-API, so Jellyfin had to
+  # transcode HEVC. Both dropped.
 
   # Communication, sandboxed via Flatpak (custom.flatpakApps in
   # home/home.nix). Mattermost used to need a hardened_malloc exemption

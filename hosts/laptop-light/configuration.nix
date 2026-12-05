@@ -10,6 +10,12 @@
   networking.hosts."162.38.114.139" = [ "gitlab.polytech.umontpellier.fr" ];
   hardware.enableRedistributableFirmware = true;
 
+  # VA-API driver for the Meteor Lake iGPU (iHD). Without it libva finds no
+  # driver at all, so browsers can't hardware-decode video — and Firefox/
+  # LibreWolf has no software HEVC decoder, so Jellyfin had to transcode
+  # every HEVC film server-side.
+  hardware.graphics.extraPackages = [ pkgs.intel-media-driver ];
+
   # Thermal: the shared power-saving.nix puts AC on the "performance"
   # governor, which under intel_pstate pins EPP to performance and keeps
   # this 15W Core Ultra 7 165U boosting to 4.9 GHz at the slightest load,
