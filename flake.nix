@@ -46,6 +46,7 @@
         modules = [
           disko.nixosModules.disko
           ./hosts/laptop-gaming/disko.nix
+          ./hosts/laptop-gaming/disko-data.nix
           lanzaboote.nixosModules.lanzaboote
           ./modules/nixos/secureboot.nix
           ./hosts/laptop-gaming/configuration.nix
