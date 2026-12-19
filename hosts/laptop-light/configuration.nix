@@ -16,14 +16,10 @@
   # every HEVC film server-side.
   hardware.graphics.extraPackages = [ pkgs.intel-media-driver ];
 
-  # Thermal: the shared power-saving.nix puts AC on the "performance"
-  # governor, which under intel_pstate pins EPP to performance and keeps
-  # this 15W Core Ultra 7 165U boosting to 4.9 GHz at the slightest load,
-  # riding ~90°C in a thin chassis. intel_pstate's "powersave" is still
-  # fully dynamic (it ramps up on demand), and with balance_performance
-  # EPP the cores stop sitting at max turbo when idle-ish. thermald adds
-  # proactive throttling before the firmware's own trip points.
-  services.tlp.settings.CPU_SCALING_GOVERNOR_ON_AC = lib.mkForce "powersave";
+  # Thermal: thermald adds proactive throttling before the firmware's own
+  # trip points on this 15W Core Ultra 7 165U in a thin chassis (the
+  # shared power-saving.nix already keeps AC on the dynamic "powersave"
+  # governor so the cores don't sit at max turbo).
   services.thermald.enable = true;
 
   # Boot splash: the default "bgrt" theme redraws the firmware's HP logo

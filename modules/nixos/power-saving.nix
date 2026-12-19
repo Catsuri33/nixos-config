@@ -7,7 +7,12 @@
   services.tlp = {
     enable = true;
     settings = {
-      CPU_SCALING_GOVERNOR_ON_AC = "performance";
+      # "powersave" on AC too: with intel_pstate (HWP) it is the dynamic
+      # governor, not a frequency cap. "performance" forces EPP to
+      # "performance" and silently overrides CPU_ENERGY_PERF_POLICY_ON_AC,
+      # pinning every core at full turbo -> sustained thermal throttling
+      # under games on laptop-gaming.
+      CPU_SCALING_GOVERNOR_ON_AC = "powersave";
       CPU_SCALING_GOVERNOR_ON_BAT = "powersave";
       CPU_ENERGY_PERF_POLICY_ON_AC = "balance_performance";
       CPU_ENERGY_PERF_POLICY_ON_BAT = "power";
