@@ -670,6 +670,10 @@
         Service = {
           # Its bundled input server gets /dev/input + /dev/uinput access
           # from the input/uinput groups (modules/nixos/base.nix).
+          # On a fresh install, flatpak-apps creates the Flatpak exports dir
+          # only after Vicinae is up, so it never watched it and Flatpak apps
+          # (Discord, Spotify) stayed missing until a restart.
+          ExecStartPre = "${pkgs.coreutils}/bin/mkdir -p %h/.local/share/flatpak/exports/share/applications";
           ExecStart = "${pkgs.vicinae}/bin/vicinae server --replace";
           Restart = "always";
           RestartSec = "2";
