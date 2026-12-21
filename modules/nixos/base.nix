@@ -666,7 +666,26 @@
   # a network that blocks DNS to FDN until ProtonVPN is up, which made
   # the fetch fail within two minutes. Wait (up to 15 min) for a working
   # lookup before starting.
+  #
+  # A working lookup is not enough: ProtonVPN only connects after login,
+  # and its killswitch rewrites the routing tables when it does. Downloads
+  # already open at that point die silently and nix waits 5 min per stall
+  # before retrying (seen 2026-12-21: stuck at 15/144 paths). So first
+  # wait (up to 15 min) for proton0 to stay up for 30 s; without a VPN
+  # (nobody logged in), go ahead after the timeout.
   systemd.services.nixos-upgrade.preStart = ''
+    for _ in $(${pkgs.coreutils}/bin/seq 90); do
+      if ${pkgs.iproute2}/bin/ip link show proton0 >/dev/null 2>&1; then
+        ${pkgs.coreutils}/bin/sleep 30
+        if ${pkgs.iproute2}/bin/ip link show proton0 >/dev/null 2>&1; then
+          break
+        fi
+      fi
+      ${pkgs.coreutils}/bin/sleep 10
+    done
+    ${pkgs.iproute2}/bin/ip link show proton0 >/dev/null 2>&1 \
+      || echo "proton0 not up after 15 min, upgrading without VPN" >&2
+
     for _ in $(${pkgs.coreutils}/bin/seq 90); do
       if ${pkgs.coreutils}/bin/timeout 10 ${pkgs.systemd}/bin/resolvectl query --cache=no channels.nixos.org >/dev/null 2>&1; then
         exit 0
